@@ -85,11 +85,12 @@ class ProvenanceReport:
 
 
 class EvidenceGrade(str, Enum):
-    REPLICATED = "REPLICATED"        # peer-reviewed primary article from an independent group
+    REPLICATED = "REPLICATED"        # reviewed independent primary replication
     SINGLE_GROUP = "SINGLE_GROUP"    # peer-reviewed, but only the founders' own group
     PEER_REVIEWED = "PEER_REVIEWED"  # peer-reviewed primary exists; independence not assessed
     PREPRINT_ONLY = "PREPRINT_ONLY"  # only preprints support it (not yet peer-reviewed)
     UNSUPPORTED = "UNSUPPORTED"      # no literature found for the claim's terms
+    UNAVAILABLE = "UNAVAILABLE"      # search failed with no usable results
     CONTRADICTED = "CONTRADICTED"    # the supporting work is retracted (or refuted)
     TOO_GENERIC = "TOO_GENERIC"      # claim is so broad it matches the field, not the company
 
@@ -113,6 +114,31 @@ class Work:
     url: Optional[str] = None
 
 
+@dataclass(frozen=True)
+class ReplicationReview:
+    """Human assessment bound to the exact claim and candidate passage."""
+    source_id: str
+    claim: str
+    quote: str
+    reviewer: str
+    claim_match: bool = False
+    method_match: bool = False
+    outcome_match: bool = False
+    independence_reviewed: bool = False
+    independent: bool = False
+    approved: bool = False
+
+    def confirms(self) -> bool:
+        return (
+            all(isinstance(value, str) and value.strip()
+                for value in (self.reviewer, self.quote, self.source_id, self.claim))
+            and all(check is True for check in (
+                self.claim_match, self.method_match, self.outcome_match,
+                self.independence_reviewed, self.independent, self.approved,
+            ))
+        )
+
+
 @dataclass
 class ClaimReport:
     claim: str
@@ -128,6 +154,13 @@ class ClaimReport:
     source_errors: list[str] = field(default_factory=list)
     verdict: Optional[str] = None  # optional LLM adjudication of actual support/contradiction
     adjudications: list[dict[str, Any]] = field(default_factory=list)  # per-paper support verdicts
+    human_reviews: list[ReplicationReview] = field(default_factory=list)
+
+    @property
+    def retrieval_status(self) -> str:
+        if self.works:
+            return "available"
+        return "unavailable" if self.source_errors else "empty"
 
     def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        return {**asdict(self), "retrieval_status": self.retrieval_status}

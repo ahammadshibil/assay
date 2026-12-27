@@ -6,10 +6,12 @@ founders-only is SINGLE_GROUP; preprints-only is PREPRINT_ONLY; a *failed* searc
 is never UNSUPPORTED; retracted support is a RISK.
 """
 import asyncio
+from dataclasses import replace
 
 import pytest
 
-from assay.models import EvidenceGrade, Work
+from assay.models import EvidenceGrade, ReplicationReview, Work
+from assay.passages import export_passages
 from assay.science import (
     LiteratureClient, _distinctive_terms, _is_founder_authored, _surnames, verify_claim,
 )
@@ -52,24 +54,24 @@ def test_parse_marks_peer_reviewed_article_primary():
 
 
 # --------------------------------------------------------------- grading ----
-def _verify(works, founders, total=None, error=None):
+def _verify(works, founders, total=None, error=None, reviews=None):
     """Drive _grade through verify_claim by monkeypatching the literature search."""
-    import assay.science as sci
-
     async def fake_search(self, claim, per_page=25):
         return list(works), (total if total is not None else len(works)), error
 
     orig = LiteratureClient.search
     LiteratureClient.search = fake_search
     try:
-        return asyncio.run(verify_claim("the claim", founders=founders, use_pubmed=False))
+        return asyncio.run(verify_claim("the claim", founders=founders, use_pubmed=False,
+                                        human_reviews=reviews))
     finally:
         LiteratureClient.search = orig
 
 
 def _article(title, founder_author, cites=10, retracted=False):
     a = "Kundu" if founder_author else "Independent Person"
-    return Work(title=title, type="article", is_primary_article=True, cited_by_count=cites,
+    return Work(id=title, url="https://example.org/" + title, abstract="passage " + title,
+                title=title, type="article", is_primary_article=True, cited_by_count=cites,
                 is_retracted=retracted, authors=[f"Some {a}"])
 
 
@@ -77,23 +79,61 @@ def _preprint(title):
     return Work(title=title, type="article", is_preprint=True, venue="bioRxiv", authors=["A B"])
 
 
-def test_independent_primary_is_replicated():
+def _review(title="indep"):
+    return ReplicationReview(source_id=title, claim="the claim", quote="passage " + title,
+                             reviewer="Reader", claim_match=True, method_match=True,
+                             outcome_match=True, independence_reviewed=True,
+                             independent=True, approved=True)
+
+
+def test_different_surname_alone_is_not_replication():
     r = _verify([_article("indep", founder_author=False), _article("own", founder_author=True)],
                 founders=["Tapas Kumar Kundu"])
-    assert r.grade is EvidenceGrade.REPLICATED
-    assert "independent_replication" in codes(r)
+    assert r.grade is EvidenceGrade.PEER_REVIEWED
+    assert not r.independent_works
+    assert "independent_replication" not in codes(r)
+
+
+@pytest.mark.parametrize("changed", [
+    {"claim_match": False}, {"method_match": False}, {"outcome_match": False},
+    {"independence_reviewed": False}, {"independent": False}, {"approved": False},
+    {"claim": "other"}, {"source_id": "other"}, {"quote": "other"}, {"reviewer": " "},
+    {"approved": "true"},
+])
+def test_missing_or_mismatched_review_does_not_confirm_replication(changed):
+    r = _verify([_article("indep", False)], ["Kundu"], reviews=[replace(_review(), **changed)])
+    assert r.grade is EvidenceGrade.PEER_REVIEWED
+    assert not r.independent_works
+
+
+@pytest.mark.parametrize("work", [
+    _article("indep", True), _article("indep", False, retracted=True),
+    replace(_article("indep", False), is_preprint=True),
+    replace(_article("indep", False), is_primary_article=False),
+])
+def test_review_cannot_override_disqualifying_source(work):
+    r = _verify([work], ["Kundu"], reviews=[_review()])
+    assert r.grade is not EvidenceGrade.REPLICATED
+
+
+def test_conflicting_human_reviews_do_not_confirm_replication():
+    reviews = [_review(), replace(_review(), approved=False)]
+    r = _verify([_article("indep", False)], ["Kundu"], reviews=reviews)
+    assert r.grade is EvidenceGrade.PEER_REVIEWED
+    assert len(export_passages(r, "c")["human_reviews"]) == 2
 
 
 def test_single_independent_paper_flags_thin_replication():
     r = _verify([_article("indep", founder_author=False, cites=2), _article("own", founder_author=True)],
-                founders=["Tapas Kumar Kundu"])
+                founders=["Tapas Kumar Kundu"], reviews=[_review()])
     assert r.grade is EvidenceGrade.REPLICATED
+    assert "independent_replication" in codes(r)
     assert "replication_thin" in codes(r)  # one lightly-cited independent paper != robust
 
 
 def test_multiple_well_cited_independent_is_not_thin():
     works = [_article(f"indep{i}", founder_author=False, cites=50) for i in range(3)]
-    r = _verify(works, founders=["Tapas Kumar Kundu"])
+    r = _verify(works, founders=["Tapas Kumar Kundu"], reviews=[_review(w.id) for w in works])
     assert r.grade is EvidenceGrade.REPLICATED
     assert "replication_thin" not in codes(r)
 
@@ -130,12 +170,16 @@ def test_preprint_only_grade():
 
 def test_no_works_is_unsupported_not_error():
     r = _verify([], founders=["Kundu"])
+    assert export_passages(r, "c")["retrieval_status"] == "empty"
     assert r.grade is EvidenceGrade.UNSUPPORTED
     assert "no_literature_support" in codes(r)
 
 
 def test_search_error_is_unverified_not_unsupported():
     r = _verify([], founders=["Kundu"], error="openalex/works: timeout")
+    assert r.grade is EvidenceGrade.UNAVAILABLE
+    assert export_passages(r, "c")["retrieval_status"] == "unavailable"
+    assert export_passages(r, "c")["candidates"] == []
     # Integrity: a failed search must flag UNVERIFIED, never silently grade "no evidence".
     assert "literature_source_unavailable" in codes(r)
     assert "no_literature_support" not in codes(r)

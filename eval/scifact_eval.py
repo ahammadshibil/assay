@@ -108,6 +108,9 @@ async def run_end2end(rows: list[dict], mailto: str | None, concurrency: int) ->
     too_generic = sum(1 for _, gr in results if gr is EvidenceGrade.TOO_GENERIC)
 
     print("\nMetrics\n" + "-" * 64)
+    unavailable = sum(gr is EvidenceGrade.UNAVAILABLE for _, gr in results)
+    print(f"searches unavailable        : {unavailable}/{len(results)}  "
+          "(retained in denominators, distinct from empty searches)")
     if verifiable:
         print(f"recall on verifiable claims : {found}/{len(verifiable)} = {found/len(verifiable):.0%}  "
               "(found peer-reviewed/preprint evidence when gold says SUPPORT/CONTRADICT)")
@@ -145,7 +148,7 @@ async def run_grader(rows: list[dict], corpus: dict[int, dict], model: str | Non
 
     print(f"\nSciFact grader — {n} claims (gold abstract → adjudicator)\n" + "=" * 56)
     labels = ("SUPPORT", "CONTRADICT", "NEI")
-    print(f"{'gold \\ pred':14}" + "".join(f"{p:>12}" for p in labels))
+    print("gold \\ pred".ljust(14) + "".join(f"{p:>12}" for p in labels))
     correct = 0
     for g in labels:
         row_counts = [confusion[(g, p)] for p in labels]

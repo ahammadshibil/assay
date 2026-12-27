@@ -2,7 +2,7 @@
 from .engine import run_check
 from .models import (
     Author, ClaimReport, EvidenceGrade, Flag, Grant, Patent,
-    ProvenanceReport, Severity, Work,
+    ProvenanceReport, ReplicationReview, Severity, Work,
 )
 from .render import (
     render_claim_verification, render_key_publications,
@@ -18,5 +18,5 @@ __all__ = [
     "render_claim_verification", "render_key_publications",
     "render_provenance_l3", "bucket_for_claim",
     "ProvenanceReport", "Flag", "Severity", "Author", "Patent", "Grant",
-    "ClaimReport", "EvidenceGrade", "Work",
+    "ClaimReport", "EvidenceGrade", "ReplicationReview", "Work",
 ]

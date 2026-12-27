@@ -39,10 +39,15 @@ def _adj(verdict, founder, reason="r", paper="P (V, 2020)"):
     return {"verdict": verdict, "founder_authored": founder, "reason": reason, "paper": paper}
 
 
-def test_independent_support_is_independently_supported():
+def test_proposal_cannot_establish_independence():
     s = summarize_adjudications([_adj("SUPPORTS", False), _adj("IRRELEVANT", None)])
-    assert s["stance"] == "INDEPENDENTLY SUPPORTED"
-    assert s["counts"]["independent_supporting"] == 1
+    assert s["stance"] == "SUPPORTED (independence unknown)"
+    assert s["counts"]["supporting"] == 1
+
+
+def test_disagreement_is_visible():
+    s = summarize_adjudications([_adj("SUPPORTS", False), _adj("CONTRADICTS", True)])
+    assert s["stance"] == "CONFLICTING"
 
 
 def test_only_founder_support_is_founders_group_only():

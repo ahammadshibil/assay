@@ -37,7 +37,10 @@ class PubMedClient:
                     **self._common(), "term": query, "retmax": retmax,
                     "retmode": "json", "sort": "relevance"})
                 es.raise_for_status()
-                ids = ((es.json().get("esearchresult") or {}).get("idlist")) or []
+                result = es.json().get("esearchresult") or {}
+                ids = result.get("idlist")
+                if not isinstance(ids, list) or result.get("error"):
+                    return [], "pubmed: invalid search result"
                 if not ids:
                     return [], None
                 ef = await c.get(f"{_EUTILS}/efetch.fcgi", params={
@@ -47,7 +50,8 @@ class PubMedClient:
                 xml = ef.text
         except Exception as e:  # noqa: BLE001 — fail soft by design
             return [], f"pubmed: {e}"
-        return parse_pubmed_xml(xml), None
+        works = parse_pubmed_xml(xml)
+        return works, None if works else "pubmed: no usable records for returned IDs"
 
 
 def parse_pubmed_xml(xml: str) -> list[Work]:

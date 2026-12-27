@@ -85,7 +85,7 @@ the headline signal.
 # CLI
 assay-science \
   --claim "CSP-TTK21 activates p300/CBP acetyltransferase and promotes axon regeneration" \
-  --founders "Tapas Kumar Kundu, Snehajyoti Chatterjee"   # enables the independence check
+  --founders "Tapas Kumar Kundu, Snehajyoti Chatterjee"   # screens for author overlap
 
 assay-science --claim "..." --founders "..." --synthesize   # LLM reads actual support
 assay-science --claim "..." --json
@@ -105,9 +105,10 @@ print(r.grade.value)          # REPLICATED / SINGLE_GROUP / PREPRINT_ONLY / ...
 
 | Grade | Meaning |
 |---|---|
-| `REPLICATED` | peer-reviewed primary article from a group **other than the founders** |
+| `REPLICATED` | a reviewer confirmed an independent primary replication |
 | `SINGLE_GROUP` | peer-reviewed, but only the founders' own lab — no independent replication |
-| `PEER_REVIEWED` | peer-reviewed primary exists; independence not assessed (pass `--founders`) |
+| `PEER_REVIEWED` | peer-reviewed candidate awaiting confirmation |
+| `UNAVAILABLE` | search failed without usable results |
 | `PREPRINT_ONLY` | only preprints — not yet peer-reviewed |
 | `UNSUPPORTED` | no literature found for the claim's terms |
 | `CONTRADICTED` | a supporting work is **retracted** |
@@ -127,27 +128,48 @@ articles are excluded, a single lightly-cited corroboration is downgraded to
 literature search that *errored* is flagged `literature_source_unavailable`, never
 silently graded `UNSUPPORTED`.
 
-### `--synthesize`: adversarial adjudication (structural → verified)
+### Offline candidate exchange
 
-The deterministic grade answers *"does independent peer-reviewed literature
-**exist**?"* — but it can't read, so a review or a keyword-only match can inflate
-it. `--synthesize` closes that gap with a loop adapted from DeepMind's Co-Scientist
+From the installed checkout run `python -m assay.passages --demo --out passages.json`.
+Inspect with `python -m json.tool passages.json`. The fictional order log uses a
+fixed proposed contradiction and makes no network or model call.
+
+Use `assay.passages.export_passages(report, claim_id)` with a ClaimReport, or add
+`--claim-id ID --passages passages.json` to a normal single-claim science search.
+Keep this file private. `ac.passages.v1` includes claim ID and text, retrieval
+status (`available`, `empty`, `unavailable`), a source error count and candidates.
+Each candidate has a source ID, URL, abstract quote, retraction flag and proposed
+stance (`supports`, `contradicts`, `insufficient`, `unreviewed`). A search can
+return works without exportable abstracts. Missing metadata never creates a quote.
+SciFact shows unavailable searches separately and keeps them in the denominator.
+
+Human replication assessments travel separately in `human_reviews`. Pass
+`human_reviews=[ReplicationReview(...)]` to `verify_claim` or supply a JSON array
+via `--human-reviews FILE`. Each record must bind `source_id`, `claim` and `quote`
+exactly, name a `reviewer`, and explicitly set `claim_match`, `method_match`,
+`outcome_match`, `independence_reviewed`, `independent` and `approved` to true
+to confirm replication. Conflicting assessments block confirmation. Only
+unretracted primary articles without founder overlap qualify. Assay never
+approves a Second Read review.
+
+### Proposed readings with `--synthesize`
+
+The model proposes a reading with a loop adapted from DeepMind's Co-Scientist
 (Nature, 2026): for each surfaced paper it reconstructs the abstract and runs a
 **self-adversarial pass** — steelman support, steelman refutation, then rule —
 yielding `SUPPORTS / PARTIAL / IRRELEVANT / CONTRADICTS` per paper. A meta-review
-aggregates these into a *verified stance*:
+aggregates these into a proposed stance.
 
-| Verified stance | Meaning |
+| Proposed stance | Meaning |
 |---|---|
-| `INDEPENDENTLY SUPPORTED` | a non-founder paper actually supports the claim on reading |
+| `SUPPORTED (independence unknown)` | proposed support with uncertain independence |
+| `CONFLICTING` | the readings disagree |
 | `SUPPORTED (founders' group only)` | only the founders' papers genuinely support it |
 | `NOT SUPPORTED` | literature matched keywords but none establishes the claim |
 | `REFUTED` | a paper contradicts it |
 
-So `REPLICATED` (structural) + `NOT SUPPORTED` (verified) is a real and common
-outcome — keyword hits that evaporate on reading. Needs `ANTHROPIC_API_KEY`; the
-aggregation logic is pure and offline-tested. A title/abstract read is still not a
-substitute for reading the papers — it's a sharper triage.
+Synthesis needs `ANTHROPIC_API_KEY`. The aggregation logic is offline-tested.
+Model proposals alone cannot establish replication or move a claim to Checks Out.
 
 ## Emit into a diligence memo (`--format l3`)
 

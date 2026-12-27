@@ -8,11 +8,12 @@ peer-reviewed primary article? That is what separates real science from one
 lab's hopeful story.
 
 Grades (see models.EvidenceGrade):
-  REPLICATED     peer-reviewed primary article from an independent group
+  REPLICATED     human-confirmed independent replication of claim, method and outcome
   SINGLE_GROUP   peer-reviewed, but only the founders' own group
   PEER_REVIEWED  peer-reviewed primary exists; independence not assessed (no founders given)
   PREPRINT_ONLY  only preprints support it
   UNSUPPORTED    no literature found for the claim's terms
+  UNAVAILABLE    failed search with no usable results
   CONTRADICTED   the supporting work is retracted
 
 Integrity rule (inherited from the provenance engine): a literature search that
@@ -30,7 +31,7 @@ import re
 
 import httpx
 
-from .models import ClaimReport, EvidenceGrade, Flag, Severity, Work
+from .models import ClaimReport, EvidenceGrade, Flag, ReplicationReview, Severity, Work
 
 # Words too common to make a claim *verifiable* — buzzwords + method words that
 # appear across the whole AI/drug-discovery literature. A claim built only from
@@ -158,9 +159,7 @@ class LiteratureClient:
                 key = w.id or w.title
                 if key and key not in seen:
                     seen[key] = w
-        if not seen and errors:
-            return [], 0, errors[0]
-        return list(seen.values()), total, None
+        return list(seen.values()), total, errors[0] if errors else None
 
     async def _search_one(self, query: str, per_page: int) -> tuple[list[Work], int, str | None]:
         params = {"search": query, "per-page": per_page, "sort": "relevance_score:desc"}
@@ -172,10 +171,12 @@ class LiteratureClient:
                 r = await c.get(self.BASE, params=params)
                 r.raise_for_status()
                 j = r.json()
+                if not isinstance(j.get("results"), list):
+                    return [], 0, "openalex/works: missing result list"
+                total = (j.get("meta") or {}).get("count", 0)
+                return [self._parse(w) for w in j["results"]], total, None
         except Exception as e:  # noqa: BLE001 — fail soft by design
             return [], 0, f"openalex/works: {e}"
-        total = (j.get("meta") or {}).get("count", 0)
-        return [self._parse(w) for w in j.get("results", [])], total, None
 
     def _parse(self, w: dict) -> Work:
         loc = (w.get("primary_location") or {})
@@ -259,6 +260,7 @@ async def verify_claim(
     mailto: str | None = None,
     max_works: int = 25,
     use_pubmed: bool = True,
+    human_reviews: list[ReplicationReview] | None = None,
 ) -> ClaimReport:
     """Verify a scientific claim against the primary literature and grade it.
 
@@ -277,7 +279,6 @@ async def verify_claim(
         works = _merge_works(works, pm_works)
     report.total_hits = total
     report.source_errors.extend(errors)
-    err = errors[0] if errors else None
 
     # Annotate founder authorship if we know whose claim it is.
     fsur = _surnames(founders)
@@ -288,26 +289,29 @@ async def verify_claim(
     report.works = works
     report.preprint_works = [w for w in works if w.is_preprint]
     report.retracted_works = [w for w in works if w.is_retracted]
-    primary = [w for w in works if w.is_primary_article and not w.is_retracted]
-    if fsur:
-        report.founder_works = [w for w in primary if w.founder_authored]
-        report.independent_works = [w for w in primary if not w.founder_authored]
+    primary = [w for w in works if w.is_primary_article and not w.is_retracted and not w.is_preprint]
+    report.founder_works = [w for w in primary if w.founder_authored]
+    for work in primary:
+        matches = [r for r in human_reviews or []
+                   if r.claim == claim and r.source_id == work.id and r.quote == work.abstract]
+        report.human_reviews.extend(matches)
+        if matches and not work.founder_authored and all(r.confirms() for r in matches):
+            report.independent_works.append(work)
 
-    report.grade, report.flags = _grade(report, primary, bool(fsur), err)
+    report.grade, report.flags = _grade(report, primary)
     return report
 
 
-def _grade(report: ClaimReport, primary: list[Work], have_founders: bool,
-           error: str | None) -> tuple[EvidenceGrade, list[Flag]]:
+def _grade(report: ClaimReport, primary: list[Work]) -> tuple[EvidenceGrade, list[Flag]]:
     flags: list[Flag] = []
 
     # Integrity: a failed search is UNKNOWN, never UNSUPPORTED.
-    if error is not None and not report.works:
+    if report.retrieval_status == "unavailable":
         flags.append(Flag("literature_source_unavailable", Severity.WATCH,
                           "Could not query the literature — evidence is UNVERIFIED, not "
                           "absent. Re-run before concluding the claim is unsupported.",
-                          {"error": error}))
-        return EvidenceGrade.UNSUPPORTED, flags  # grade is nominal; the flag is the truth
+                          {"error": report.source_errors[0]}))
+        return EvidenceGrade.UNAVAILABLE, flags
 
     # Retracted supporting work is a hard signal regardless of everything else.
     if report.retracted_works:
@@ -340,11 +344,11 @@ def _grade(report: ClaimReport, primary: list[Work], have_founders: bool,
     # Determine grade from the evidence landscape.
     if report.retracted_works and not primary:
         grade = EvidenceGrade.CONTRADICTED
-    elif primary and have_founders and report.independent_works:
+    elif report.independent_works:
         grade = EvidenceGrade.REPLICATED
-    elif primary and have_founders:  # peer-reviewed primary, but all from the founders
+    elif primary and len(report.founder_works) == len(primary):
         grade = EvidenceGrade.SINGLE_GROUP
-    elif primary:  # peer-reviewed primary exists, independence not assessed
+    elif primary:
         grade = EvidenceGrade.PEER_REVIEWED
     elif report.preprint_works:
         grade = EvidenceGrade.PREPRINT_ONLY
@@ -381,9 +385,8 @@ def _grade_flags(report: ClaimReport, grade: EvidenceGrade) -> list[Flag]:
                         {"founder_papers": [w.title for w in report.founder_works[:3]]}))
     elif grade is EvidenceGrade.PEER_REVIEWED:
         out.append(Flag("independence_unassessed", Severity.WATCH,
-                        "Peer-reviewed primary literature exists, but independence was not assessed "
-                        "— pass --founders to check whether anyone outside the founding group has "
-                        "reproduced it."))
+                        "Peer-reviewed candidates found. A reviewer must check the claim, method, "
+                        "outcome and independence before confirming replication."))
     elif grade is EvidenceGrade.PREPRINT_ONLY:
         out.append(Flag("preprint_only", Severity.WATCH,
                         f"Only preprints support this ({len(report.preprint_works)} found) — not yet "

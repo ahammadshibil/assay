@@ -20,7 +20,7 @@ from .synthesize import summarize_adjudications
 
 # ----------------------------------------------------- science → L3 §10 ----
 def _stance(report: ClaimReport) -> str | None:
-    """The adjudicated (verified) stance, if --synthesize was run; else None."""
+    """The proposed stance, if --synthesize was run."""
     if report.adjudications:
         return summarize_adjudications(report.adjudications)["stance"]
     return None
@@ -30,8 +30,8 @@ def bucket_for_claim(report: ClaimReport) -> str:
     """Map a claim's evidence to one of Shibil's three L3 §10 buckets:
     'checks_out' (✅) / 'inflated' (⚠️) / 'unverified' (❌).
 
-    Prefers the adjudicated stance (actual support) when present; otherwise falls
-    back to the structural grade (does independent literature exist)."""
+    Conflicting or negative proposals call for review. Proposals alone cannot
+    promote a claim to checks_out."""
     codes = {f.code for f in report.flags}
     grade = report.grade
     stance = _stance(report)
@@ -39,15 +39,11 @@ def bucket_for_claim(report: ClaimReport) -> str:
     if "literature_source_unavailable" in codes or "claim_too_generic" in codes:
         return "unverified"
     if stance:
-        if stance.startswith("INDEPENDENTLY SUPPORTED"):
-            return "checks_out"
         if stance.startswith("SUPPORTED (founders"):
             return "inflated"   # true, but overstated as if independently validated
-        if stance.startswith("SUPPORTED"):
-            return "checks_out"
         if stance == "REFUTED":
             return "inflated"
-        if stance.startswith("NOT SUPPORTED"):
+        if stance.startswith("NOT SUPPORTED") or stance == "CONFLICTING":
             return "unverified"
     # Structural fallback (no --synthesize).
     if grade is EvidenceGrade.UNSUPPORTED:
@@ -56,7 +52,7 @@ def bucket_for_claim(report: ClaimReport) -> str:
         return "inflated"
     if grade in (EvidenceGrade.SINGLE_GROUP, EvidenceGrade.PREPRINT_ONLY) or "replication_thin" in codes:
         return "inflated"
-    if grade in (EvidenceGrade.REPLICATED, EvidenceGrade.PEER_REVIEWED):
+    if grade is EvidenceGrade.REPLICATED:
         return "checks_out"
     return "unverified"
 
@@ -73,18 +69,19 @@ def _claim_reason(report: ClaimReport) -> str:
     stance = _stance(report)
     cite = _strongest(report)
 
-    if "literature_source_unavailable" in codes:
+    if "literature_source_unavailable" in codes or grade is EvidenceGrade.UNAVAILABLE:
         return "Literature source unreachable — UNVERIFIED, not absent."
     if "claim_too_generic" in codes:
         return ("Claim too generic — no specific verifiable term; matches the field, not the "
                 "company. Needs a named compound / target / mechanism.")
+    if stance == "CONFLICTING":
+        return "Proposed readings disagree. Review the passages."
     if grade is EvidenceGrade.UNSUPPORTED or (stance and stance.startswith("NOT SUPPORTED")):
         return "No literature establishes the claim — keyword matches only."
     if stance == "REFUTED" or grade is EvidenceGrade.CONTRADICTED:
         return f"Contradicted / retracted. Strongest: {cite}."
     if bucket_for_claim(report) == "checks_out":
-        lead = stance or grade.value
-        return f"{lead}. Strongest: {cite}."
+        return f"{grade.value}. Strongest: {cite}."
     # inflated bucket
     if "replication_thin" in codes:
         return f"Corroboration thin — single, lightly-cited. {cite}."
@@ -92,6 +89,8 @@ def _claim_reason(report: ClaimReport) -> str:
         return f"Peer-reviewed but founders' group only — no independent replication. {cite}."
     if grade is EvidenceGrade.PREPRINT_ONLY:
         return f"Preprint-only — not yet peer-reviewed. {cite}."
+    if grade is EvidenceGrade.PEER_REVIEWED:
+        return f"Candidate awaiting review. {cite}."
     return f"{grade.value}. {cite}."
 
 

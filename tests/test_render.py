@@ -27,6 +27,12 @@ def test_replicated_checks_out():
     assert bucket_for_claim(_claim(EvidenceGrade.REPLICATED)) == "checks_out"
 
 
+def test_unreviewed_proposals_cannot_mark_a_claim_checked():
+    adj = [{"verdict": "SUPPORTS", "founder_authored": False}]
+    r = _claim(EvidenceGrade.PEER_REVIEWED, adjudications=adj)
+    assert bucket_for_claim(r) == "unverified"
+
+
 def test_thin_replication_is_inflated():
     assert bucket_for_claim(_claim(EvidenceGrade.REPLICATED, flags=["replication_thin"])) == "inflated"
 
