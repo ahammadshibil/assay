@@ -5,9 +5,9 @@ to JSON and is trivial to feed into an LLM, a CRM (Airtable), or a report.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field, asdict
+from dataclasses import asdict, dataclass, field
 from enum import Enum
-from typing import Any, Optional
+from typing import Any
 
 
 class Severity(str, Enum):
@@ -27,23 +27,23 @@ class Flag:
 @dataclass
 class Author:
     """An OpenAlex author record."""
-    openalex_id: Optional[str] = None
-    display_name: Optional[str] = None
+    openalex_id: str | None = None
+    display_name: str | None = None
     works_count: int = 0
     cited_by_count: int = 0
-    h_index: Optional[int] = None
-    last_institution: Optional[str] = None
-    last_country: Optional[str] = None
-    last_publication_year: Optional[int] = None
+    h_index: int | None = None
+    last_institution: str | None = None
+    last_country: str | None = None
+    last_publication_year: int | None = None
     top_topics: list[str] = field(default_factory=list)
     match_confidence: str = "unverified"  # unverified | likely | strong
 
 
 @dataclass
 class Patent:
-    patent_id: Optional[str] = None
-    title: Optional[str] = None
-    date: Optional[str] = None
+    patent_id: str | None = None
+    title: str | None = None
+    date: str | None = None
     assignee_organizations: list[str] = field(default_factory=list)
     inventor_names: list[str] = field(default_factory=list)
 
@@ -51,26 +51,26 @@ class Patent:
 @dataclass
 class Grant:
     source: str = ""           # SBIR | NIH
-    title: Optional[str] = None
-    recipient: Optional[str] = None
-    agency: Optional[str] = None
-    year: Optional[int] = None
-    amount: Optional[float] = None
+    title: str | None = None
+    recipient: str | None = None
+    agency: str | None = None
+    year: int | None = None
+    amount: float | None = None
 
 
 @dataclass
 class ProvenanceReport:
     founder: str
     company: str
-    institution: Optional[str] = None
-    author: Optional[Author] = None
+    institution: str | None = None
+    author: Author | None = None
     patents: list[Patent] = field(default_factory=list)
     grants: list[Grant] = field(default_factory=list)
-    vertical: Optional[str] = None
+    vertical: str | None = None
     vertical_findings: dict[str, Any] = field(default_factory=dict)
     flags: list[Flag] = field(default_factory=list)
     source_errors: list[str] = field(default_factory=list)
-    verdict: Optional[str] = None  # filled by the optional LLM synthesiser
+    verdict: str | None = None  # filled by the optional LLM synthesiser
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -97,20 +97,20 @@ class EvidenceGrade(str, Enum):
 @dataclass
 class Work:
     """A single piece of literature (paper / preprint / review)."""
-    id: Optional[str] = None
-    title: Optional[str] = None
-    year: Optional[int] = None
-    venue: Optional[str] = None
-    type: Optional[str] = None            # article | preprint | review | ...
+    id: str | None = None
+    title: str | None = None
+    year: int | None = None
+    venue: str | None = None
+    type: str | None = None            # article | preprint | review | ...
     cited_by_count: int = 0
     authors: list[str] = field(default_factory=list)
     is_preprint: bool = False
     is_retracted: bool = False
     is_primary_article: bool = False      # an original research article (not a review)
-    founder_authored: Optional[bool] = None  # None = independence not assessed
-    abstract: Optional[str] = None        # reconstructed; used by the LLM adjudicator
-    doi: Optional[str] = None
-    url: Optional[str] = None
+    founder_authored: bool | None = None  # None = independence not assessed
+    abstract: str | None = None        # reconstructed; used by the LLM adjudicator
+    doi: str | None = None
+    url: str | None = None
 
 
 @dataclass
@@ -126,7 +126,7 @@ class ClaimReport:
     retracted_works: list[Work] = field(default_factory=list)
     flags: list[Flag] = field(default_factory=list)
     source_errors: list[str] = field(default_factory=list)
-    verdict: Optional[str] = None  # optional LLM adjudication of actual support/contradiction
+    verdict: str | None = None  # optional LLM adjudication of actual support/contradiction
     adjudications: list[dict[str, Any]] = field(default_factory=list)  # per-paper support verdicts
 
     def to_dict(self) -> dict[str, Any]:

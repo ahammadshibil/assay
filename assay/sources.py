@@ -30,7 +30,7 @@ import asyncio
 
 import httpx
 
-from .models import Author, Patent, Grant
+from .models import Author, Grant, Patent
 
 _TIMEOUT = httpx.Timeout(30.0)
 _UA = {

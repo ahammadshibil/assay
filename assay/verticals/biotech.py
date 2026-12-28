@@ -15,8 +15,8 @@ from __future__ import annotations
 
 import httpx
 
-from . import VerticalContext, VerticalModule, VerticalResult, register
 from ..models import Flag, Severity
+from . import VerticalContext, VerticalModule, VerticalResult, register
 
 _TIMEOUT = httpx.Timeout(30.0)
 _UA = {"User-Agent": "assay-provenance/0.1 (+https://github.com/ahammadshibil/assay)"}

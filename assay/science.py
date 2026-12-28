@@ -36,21 +36,28 @@ from .models import ClaimReport, EvidenceGrade, Flag, Severity, Work
 # appear across the whole AI/drug-discovery literature. A claim built only from
 # these ("a generative-AI platform designs optimized molecules") has nothing
 # specific to confirm; it can only match the field, not the company.
-_GENERIC_TERMS = frozenset("""
-ai ml artificial intelligence machine learning deep generative model models algorithm algorithms
-design designs designed optimize optimized optimizing optimization platform platforms technology
-technologies system systems approach approaches method methods framework pipeline workflow novel
-data dataset datasets candidate candidates drug drugs molecule molecules molecular compound compounds
-small large biologic biologics therapeutic therapeutics therapy therapies treatment de novo validated
-validation experimentally experimental silico vitro vivo precision multi omics using based via predict
-prediction predictive discovery development scalable proprietary leverages enables improves improving
-reduces reduce reducing accelerate accelerating need wet lab screening high throughput
-""".split())
+_GENERIC_TERMS = frozenset([
+    "ai", "ml", "artificial", "intelligence", "machine", "learning", "deep", "generative",
+    "model", "models", "algorithm", "algorithms", "design", "designs", "designed", "optimize",
+    "optimized", "optimizing", "optimization", "platform", "platforms", "technology",
+    "technologies", "system", "systems", "approach", "approaches", "method", "methods",
+    "framework", "pipeline", "workflow", "novel", "data", "dataset", "datasets", "candidate",
+    "candidates", "drug", "drugs", "molecule", "molecules", "molecular", "compound",
+    "compounds", "small", "large", "biologic", "biologics", "therapeutic", "therapeutics",
+    "therapy", "therapies", "treatment", "de", "novo", "validated", "validation",
+    "experimentally", "experimental", "silico", "vitro", "vivo", "precision", "multi", "omics",
+    "using", "based", "via", "predict", "prediction", "predictive", "discovery", "development",
+    "scalable", "proprietary", "leverages", "enables", "improves", "improving", "reduces",
+    "reduce", "reducing", "accelerate", "accelerating", "need", "wet", "lab", "screening",
+    "high", "throughput",
+])
 
-_STOP = frozenset("""
-a an the is are was were be of for and or that with to in on at by as from against into their its our
-this these those it they we you can will more most than then so such across over under between within
-""".split())
+_STOP = frozenset([
+    "a", "an", "the", "is", "are", "was", "were", "be", "of", "for", "and", "or", "that",
+    "with", "to", "in", "on", "at", "by", "as", "from", "against", "into", "their", "its",
+    "our", "this", "these", "those", "it", "they", "we", "you", "can", "will", "more", "most",
+    "than", "then", "so", "such", "across", "over", "under", "between", "within",
+])
 
 
 def _distinctive_terms(text: str) -> set[str]:
@@ -270,7 +277,7 @@ async def verify_claim(
     works, total, err = await LiteratureClient(mailto=mailto).search(claim, per_page=max_works)
     errors = [err] if err else []
     if use_pubmed:
-        from .pubmed import PubMedClient  # noqa: PLC0415 — keep import optional
+        from .pubmed import PubMedClient  # keep import optional
         pm_works, pm_err = await PubMedClient(email=mailto).search(claim, retmax=max_works)
         if pm_err:
             errors.append(pm_err)

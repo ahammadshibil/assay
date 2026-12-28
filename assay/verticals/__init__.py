@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import abc
 from dataclasses import dataclass, field
+from importlib import import_module
 from typing import Any
 
 from ..models import Flag
@@ -56,4 +57,4 @@ def get_vertical(name: str | None) -> VerticalModule | None:
 
 
 # Import concrete modules so they self-register. Add new verticals here.
-from . import biotech  # noqa: E402,F401
+import_module(".biotech", __name__)

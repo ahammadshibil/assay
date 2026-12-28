@@ -53,7 +53,7 @@ _SUPPORTING = {"SUPPORTS", "PARTIAL"}
 
 def _llm(system: str, user: str, model: str | None, max_tokens: int = 600) -> str:
     try:
-        import anthropic  # noqa: PLC0415
+        import anthropic
     except ImportError:
         return "(synthesis skipped: `pip install anthropic` to enable)"
     if not os.getenv("ANTHROPIC_API_KEY"):
@@ -149,7 +149,7 @@ def synthesize_science(report: ClaimReport, model: str | None = None, top_k: int
     claim (Co-Scientist Reflection+Ranking pattern). Populates report.adjudications and
     returns an analyst verdict, or a skip message if the SDK/key is absent."""
     try:
-        import anthropic  # noqa: F401,PLC0415
+        import anthropic  # noqa: F401
     except ImportError:
         return "(synthesis skipped: `pip install anthropic` to enable)"
     if not os.getenv("ANTHROPIC_API_KEY"):
@@ -174,7 +174,7 @@ def synthesize_science(report: ClaimReport, model: str | None = None, top_k: int
 def synthesize(report: ProvenanceReport, model: str | None = None) -> str:
     """Return an LLM verdict, or a helpful message if the SDK/key is absent."""
     try:
-        import anthropic  # noqa: PLC0415
+        import anthropic
     except ImportError:
         return "(synthesis skipped: `pip install anthropic` to enable)"
     if not os.getenv("ANTHROPIC_API_KEY"):
