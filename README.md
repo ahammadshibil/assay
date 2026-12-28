@@ -30,17 +30,24 @@ patent is assigned to a university or national lab — meaning the startup needs
 explicit field-of-use license before the IP is investable. That single flag has
 killed real deals.
 
-All three layers are **free, keyless APIs**, so the engine runs with zero paid
-data subscriptions. The only optional key is Anthropic, for an LLM verdict on top
-of the deterministic flags.
+You can install Assay and run the offline tests without any API keys. Live
+reports depend on which sources you can reach. The patent lookup may require
+a compatible endpoint and a key. Check the [source caveats](#honest-caveats)
+before you rely on it. If a report says **UNVERIFIED**, ownership is still an
+open question.
 
 ## Install
 
 ```bash
 git clone https://github.com/ahammadshibil/assay.git
 cd assay
-pip install -e ".[llm]"      # drop [llm] if you don't want the synthesis layer
+python -m pip install -e .
+assay --help
+assay-science --help
 ```
+
+These help commands run locally. For optional model synthesis, install
+`python -m pip install -e ".[llm]"` and set `ANTHROPIC_API_KEY`.
 
 ## Use
 
@@ -173,8 +180,8 @@ Markdown only — Assay prints the sections; it never writes into your vault.
 ## Tests
 
 ```bash
-pip install -e ".[dev]"
-pytest -q          # 65 offline tests: provenance, integrity, parsers, science grader, adjudication, renderers
+python -m pip install -e ".[dev]"
+python -m pytest -q
 ```
 
 The suite is network-free — it pins the parser field-paths against fixtures and
