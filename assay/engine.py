@@ -1,11 +1,12 @@
 """The engine: pull all three sources concurrently, then apply deterministic
-flag rules. The rules encode the questions that actually decide a deeptech
-deal — most importantly, *does the founder own the IP, or does their old lab?*
+flag rules. An inventor name or an assignee record alone cannot establish
+what the team controls today.
 """
 from __future__ import annotations
 
 import asyncio
 import datetime as _dt
+import re
 from dataclasses import dataclass
 
 from .models import Author, Flag, Grant, Patent, ProvenanceReport, Severity
@@ -118,7 +119,7 @@ def _research_flags(a: Author | None, error: str | None = None) -> list[Flag]:
                      "absent. Re-run or check manually.",
                      {"error": error})]
     if a is None:
-        return [Flag("no_research_record", Severity.WATCH,
+        return [Flag("no_research_record", Severity.INFO,
                      "No OpenAlex author match. Founder may be non-academic, or "
                      "name needs manual disambiguation.")]
     out: list[Flag] = []
@@ -129,7 +130,7 @@ def _research_flags(a: Author | None, error: str | None = None) -> list[Flag]:
     if a.last_publication_year:
         gap = _dt.date.today().year - a.last_publication_year
         if gap > _STALE_YEARS:
-            out.append(Flag("stale_research", Severity.WATCH,
+            out.append(Flag("stale_research", Severity.INFO,
                             f"Last publication was {gap} years ago ({a.last_publication_year}).",
                             {"last_publication_year": a.last_publication_year}))
     out.append(Flag("research_profile", Severity.INFO,
@@ -137,6 +138,13 @@ def _research_flags(a: Author | None, error: str | None = None) -> list[Flag]:
                     f"{' @ ' + a.last_institution if a.last_institution else ''}.",
                     {"h_index": a.h_index, "topics": a.top_topics}))
     return out
+
+
+def _matches_name(company: str, entity: str) -> bool:
+    """A name match is a lead. Avoid treating 'Ray' as a match for 'Array'."""
+    return bool(company.strip() and re.search(
+        rf"(?<!\w){re.escape(company.strip())}(?!\w)", entity, re.IGNORECASE
+    ))
 
 
 def _patent_flags(founder: str, company: str, patents: list[Patent],
@@ -151,17 +159,16 @@ def _patent_flags(founder: str, company: str, patents: list[Patent],
                      "to data.uspto.gov; pass --patents-api-key once ODP access is set up.)",
                      {"error": error})]
     if not patents:
-        return [Flag("no_patents_found", Severity.WATCH,
+        return [Flag("no_patents_found", Severity.INFO,
                      "No patents found naming the founder as inventor. Confirm whether the "
                      "moat is patent-based, trade-secret-based, or not yet filed.")]
-    company_l = company.lower()
     institutional, owned_by_company = [], False
     for p in patents:
         for org in p.assignee_organizations:
             ol = org.lower()
-            if any(tok in ol for tok in _INSTITUTIONAL) and company_l not in ol:
+            if any(tok in ol for tok in _INSTITUTIONAL) and not _matches_name(company, org):
                 institutional.append(org)
-            if company_l and company_l in ol:
+            if _matches_name(company, org):
                 owned_by_company = True
     institutional = sorted(set(institutional))
 
@@ -169,19 +176,19 @@ def _patent_flags(founder: str, company: str, patents: list[Patent],
     if institutional and not owned_by_company:
         out.append(Flag(
             "ip_owned_by_institution", Severity.RISK,
-            "Founder is named as inventor but the assignee is an institution, not the "
-            "company. The startup likely needs an explicit field-of-use license before "
-            "this IP is investable.",
+            "An inventor name matched a record with an institutional assignee. "
+            "Confirm identity, which claims the product needs and what rights the team "
+            "already holds or could obtain. Any licence and its terms remain unverified.",
             {"institutional_assignees": institutional},
         ))
     elif institutional and owned_by_company:
         out.append(Flag("mixed_ip_ownership", Severity.WATCH,
-                        "IP is split between the company and an institution — map which "
-                        "patents sit where before relying on the moat.",
+                        "Both company and institutional names appear. Check identity, "
+                        "relevance, current rights and licensing for each record.",
                         {"institutional_assignees": institutional}))
     if owned_by_company:
         out.append(Flag("ip_owned_by_company", Severity.INFO,
-                        f"At least one patent is assigned to {company}."))
+                        f"An assignee name matches {company}. Verify the entity, current rights and product relevance."))
     out.append(Flag("patent_count", Severity.INFO,
                     f"{len(patents)} patent(s) name the founder as inventor.",
                     {"patent_ids": [p.patent_id for p in patents]}))
@@ -205,14 +212,16 @@ def _grant_flags(company: str, grants: list[Grant],
             msg += f" Note: {partial} did not respond, so this is partial coverage."
         return [Flag("no_grants_found", Severity.INFO, msg,
                      {"partial_source_down": partial} if partial else {})]
-    company_l = company.lower()
-    to_company = [g for g in grants if g.recipient and company_l and company_l in g.recipient.lower()]
+    to_company = [g for g in grants if g.recipient and _matches_name(company, g.recipient)]
     out: list[Flag] = []
     if to_company:
-        total = sum(g.amount or 0 for g in to_company)
+        known = [g.amount for g in to_company if g.amount is not None]
+        amount = (f"Recorded amounts total ${sum(known):,.0f} across {len(known)} records."
+                  if known else "Amounts unknown.")
         out.append(Flag("non_dilutive_validation", Severity.INFO,
-                        f"{len(to_company)} grant(s) to the company (~${total:,.0f}). "
-                        "Independent technical validation signal.",
+                        f"{len(to_company)} grant record(s) match the company name. {amount} "
+                        "Verify recipient, overlapping awards, restrictions and disbursement. "
+                        "The award alone establishes neither technical performance nor available cash.",
                         {"sources": sorted({g.source for g in to_company})}))
     else:
         out.append(Flag("grants_to_other_entity", Severity.WATCH,

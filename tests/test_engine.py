@@ -105,7 +105,24 @@ class TestResearchFlags:
 
 # ------------------------------------------------------------------- grants ----
 class TestGrantFlags:
-    def test_grant_to_company_is_validation(self):
+    def test_grant_is_neither_performance_nor_available_cash(self):
+        g = Grant(source="SBIR", recipient="Ray Optics", amount=None)
+        msg = by_code(_grant_flags("Ray Optics", [g]), "non_dilutive_validation").message
+        assert "Amounts unknown" in msg
+        assert "$0" not in msg
+        assert "neither technical performance nor available cash" in msg
+
+    def test_a_similar_name_does_not_establish_control(self):
+        g = Grant(source="SBIR", recipient="Array")
+        p = Patent(patent_id="2", assignee_organizations=["Array"])
+        assert "non_dilutive_validation" not in codes(_grant_flags("Ray", [g]))
+        assert "ip_owned_by_company" not in codes(_patent_flags("Lee", "Ray", [p]))
+
+    def test_early_team_without_public_history_gets_questions(self):
+        assert _research_flags(None)[0].severity is Severity.INFO
+        assert _patent_flags("Lee", "Ray", [])[0].severity is Severity.INFO
+
+    def test_grant_to_company_is_recorded(self):
         g = Grant(source="SBIR", recipient="Acme Bio Inc", amount=1_000_000)
         flags = _grant_flags("Acme Bio", [g])
         assert "non_dilutive_validation" in codes(flags)

@@ -20,15 +20,13 @@ Provenance triangulates three public data layers nobody bothers to wire together
 
 | Layer | Source | Question it answers |
 |---|---|---|
-| Research lineage | **OpenAlex** | Is the founder a real, recent, cited researcher? Where? |
+| Research lineage | **OpenAlex** | Which work can we attribute to this person? What needs a name check? |
 | Patent ownership | **USPTO / PatentsView** | Are they the inventor — and is the *company* the assignee, or their old lab? |
-| Non-dilutive funding | **SBIR.gov + NIH RePORTER** | Has the technical claim been independently funded? |
+| Non-dilutive funding | **SBIR.gov + NIH RePORTER** | Who received the award and what did it cover? |
 
-It returns a structured report with severity-ranked flags. The highest-value
-check is `ip_owned_by_institution`: the founder is named as inventor, but the
-patent is assigned to a university or national lab — meaning the startup needs an
-explicit field-of-use license before the IP is investable. That single flag has
-killed real deals.
+An institutional assignee raises a question about control. Ask which claims the
+product needs and what rights the team has secured. A grant record can point
+to the work it funded. Check the results and the remaining cash separately.
 
 You can install Assay and run the offline tests without any API keys. Live
 reports depend on which sources you can reach. The patent lookup may require
@@ -222,9 +220,9 @@ To add one (e.g. space, semis): subclass `VerticalModule` in
 
 Flags carry one of three severities:
 
-- **RISK** — a hard gate (e.g. IP assigned to an institution, not the company).
-- **WATCH** — verify manually (stale research, weak name match, grants to the wrong entity).
-- **INFO** — recorded signal (h-index, patent count, non-dilutive validation).
+- **RISK** — a material question to resolve, such as rights held by an institution.
+- **WATCH** — verify manually (failed source, weak name match, grant to another entity).
+- **INFO** — recorded signal (publication history, patent count, funding records).
 
 Rules live in `assay/engine.py` and are deliberately readable — the judgment
 about *what a flag means* is the moat, not the data access, so the rules are

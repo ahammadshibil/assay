@@ -93,7 +93,8 @@ def test_ip_portfolio_flags_institutional_ownership():
     md = render_ip_portfolio(r)
     assert "## 8. IP PORTFOLIO" in md
     assert "field-of-use" in md.lower()
-    assert "Gate" in md  # assessment line
+    assert "Current rights remain unverified" in md
+    assert "Gate" not in md
 
 
 def test_ip_portfolio_unavailable_is_not_clean():

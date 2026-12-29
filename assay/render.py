@@ -174,11 +174,11 @@ def render_ip_portfolio(report: ProvenanceReport) -> str:
     if "patent_source_unavailable" in codes:
         concerns.append("Patent source unreachable — **IP ownership UNVERIFIED, not clean.** Re-run with `--patents-api-key`.")
     if "ip_owned_by_institution" in codes:
-        concerns.append("Founder is named inventor but the assignee is an **institution, not the company** — needs an explicit field-of-use licence before the IP is investable.")
+        concerns.append("The record names an institutional assignee. Verify inventor identity and the relevance of these claims to the product.")
     if "mixed_ip_ownership" in codes:
-        concerns.append("IP is **split** between the company and an institution — map which patents sit where.")
+        concerns.append("Company and institutional records both appeared. Verify which rights apply to this product.")
     if "no_patents_found" in codes:
-        concerns.append("No patents name the founder as inventor — confirm the moat is patent-, trade-secret-, or not-yet-filed.")
+        concerns.append("No inventor match surfaced here. Ask what the team can protect or learn faster than a competitor.")
     lines.append("**Concerns:**")
     lines.append("")
     lines += [f"- {c}" for c in concerns] if concerns else ["- None surfaced."]
@@ -186,11 +186,13 @@ def render_ip_portfolio(report: ProvenanceReport) -> str:
 
     # Assessment — one honest line derived from the flags.
     if "ip_owned_by_institution" in codes:
-        assess = "IP sits with an institution, not the company. **Gate** until a field-of-use licence is in hand."
+        assess = "What rights does the team need and what has it secured? Check any field-of-use licence, option or alternative route. Current rights remain unverified."
     elif "patent_source_unavailable" in codes:
         assess = "IP ownership could not be verified this run — treat as an open item, not a clean bill."
+    elif "mixed_ip_ownership" in codes:
+        assess = "Map each relevant claim to its current owner and any rights the company has secured."
     elif "ip_owned_by_company" in codes:
-        assess = "At least one patent is assigned to the company — ownership signal is positive; confirm coverage and grant status."
+        assess = "A company name matches an assignee. Verify identity, current rights and product coverage."
     else:
         assess = "No hard IP-ownership signal either way — confirm the moat directly with the founder."
     lines.append(f"**Assessment:** {assess}")

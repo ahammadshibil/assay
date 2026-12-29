@@ -13,7 +13,7 @@ from typing import Any
 class Severity(str, Enum):
     INFO = "INFO"      # neutral signal worth recording
     WATCH = "WATCH"    # soft concern, verify manually
-    RISK = "RISK"      # hard red flag that should block or gate the deal
+    RISK = "RISK"      # material uncertainty to investigate before relying on a claim
 
 
 @dataclass
